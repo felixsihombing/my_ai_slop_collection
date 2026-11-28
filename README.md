@@ -5,9 +5,7 @@ https://www.mrg.earth/
 A collection of vibe-coded apps that might be useful or slop.
 
 ## Playable Apps
-* <a href="https://felixsihombing.github.io/my_ai_slop_collection/Banjir%20City%20River.html" target="_blank" rel="noopener noreferrer">Banjir City River</a>
-* <a href="https://felixsihombing.github.io/my_ai_slop_collection/Field%20Stereonet%202D%203D.html" target="_blank" rel="noopener noreferrer">Field Stereonet 2D 3D</a>
-* <a href="https://felixsihombing.github.io/my_ai_slop_collection/Letusan%20City%20Volcano.html" target="_blank" rel="noopener noreferrer">Letusan City Volcano</a>
-* <a href="https://felixsihombing.github.io/my_ai_slop_collection/Macet%20City%20Traffic.html" target="_blank" rel="noopener noreferrer">Macet City Traffic</a>
-* <a href="https://felixsihombing.github.io/my_ai_slop_collection/two_player_tetris.html" target="_blank" rel="noopener noreferrer">Two Player Tetris</a>
-* <a href="https://felixsihombing.github.io/my_ai_slop_collection/earth_screen_saver.html" target="_blank" rel="noopener noreferrer">Earth Screen Saver</a>
+{% assign apps = site.static_files | where: "extname", ".html" | sort: "basename" -%}
+{% for app in apps -%}
+* <a href="{{ app.path | remove_first: '/' | uri_escape }}" target="_blank" rel="noopener noreferrer">{{ app.basename | replace: "_", " " | replace: "-", " " }}</a>
+{% endfor %}
