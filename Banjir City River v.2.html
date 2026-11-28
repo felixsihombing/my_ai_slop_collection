@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banjir River: Real Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Night contour sheet. Land is hillshaded relief with contours, the channel
+   is deep blue, water in the channel is pale, amber near the bank, red over
+   it, and water that has left the river is bright blue. */
+:root{
+  color-scheme:dark;
+  --night:#0b1016;--panel:rgba(15,22,31,.93);--line:#2b3747;--ink:#e6edf3;--muted:#8b9aac;
+  --sign:#1f6f8a;--lamp:#f5b041;--flow:#cfeaf5;--slow:#f5b041;--stop:#ff5a4d;--flood:#58b4ff;
+  --display:"Barlow Condensed","Arial Narrow",sans-serif;--body:"Barlow","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--night);color:var(--ink);font-family:var(--body);font-size:14px;overflow:hidden;-webkit-user-select:none;user-select:none}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#map.drag{cursor:grabbing}
+.card{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(6px)}
+#status{top:16px;left:16px;width:300px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+h1{font-family:var(--display);font-weight:700;font-size:26px;line-height:1;margin:0;letter-spacing:.01em;text-wrap:balance}
+.sub{color:var(--muted);font-size:12px;margin-top:4px}
+.clock{font-family:var(--display);font-weight:600;font-size:30px;line-height:1;font-variant-numeric:tabular-nums;text-align:right}
+.clock small{display:block;font-family:var(--body);font-weight:400;font-size:12px;color:var(--muted);margin-top:4px}
+.pill{display:inline-flex;align-items:center;gap:7px;font-family:var(--display);font-weight:600;font-size:15px;letter-spacing:.04em;text-transform:uppercase;padding:4px 10px;border-radius:4px;background:#1f8a5b;color:#fff;align-self:flex-start}
+.pill[data-l="1"]{background:#8a7a1f}.pill[data-l="2"]{background:#b0651c}.pill[data-l="3"]{background:#b3302a}
+.pill small{font-family:var(--body);font-weight:500;font-size:12px;letter-spacing:0;text-transform:none;opacity:.9}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 8px}
+.stat b{display:block;font-family:var(--display);font-weight:600;font-size:22px;line-height:1.05;font-variant-numeric:tabular-nums}
+.stat span{color:var(--muted);font-size:11.5px}
+#spark{width:100%;height:44px;display:block}
+.cap{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:11.5px;margin-top:-6px}
+.legend{display:flex;gap:6px 12px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+#dock{left:16px;right:16px;margin:0 auto;width:fit-content;bottom:16px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-width:calc(100% - 32px)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+button{font:500 13px var(--body);color:var(--ink);background:transparent;border:0;padding:8px 11px;cursor:pointer;white-space:nowrap}
+.seg button+button{border-left:1px solid var(--line)}
+button:hover{background:rgba(255,255,255,.06)}
+button[aria-pressed="true"]{background:var(--lamp);color:#1b1405;font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+button.solo{border:1px solid var(--line);border-radius:7px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--flow);outline-offset:2px}
+label.rng{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px}
+label.rng span{min-width:58px;font-variant-numeric:tabular-nums}
+input[type=range]{width:110px;accent-color:var(--lamp)}
+#hint{color:var(--muted);font-size:12.5px;text-align:center;min-height:1.3em;max-width:640px;margin:0 auto}
+#tip{position:absolute;pointer-events:none;background:var(--sign);color:#fff;border-radius:5px;padding:6px 9px;font-size:12.5px;line-height:1.35;display:none;max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+#tip b{font-family:var(--display);font-size:16px;font-weight:600;letter-spacing:.02em;display:block}
+#attr{position:absolute;right:12px;top:12px;color:var(--muted);font-size:11.5px;text-align:right;max-width:240px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#attr a{color:var(--muted)}
+#scale{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+#scale i{display:block;height:5px;border:1px solid var(--muted);border-top:0}
+/* start dialog */
+.ov{position:fixed;inset:0;background:rgba(6,9,13,.72);display:grid;place-items:center;padding:16px;z-index:20}
+.ov[hidden]{display:none}
+.dlg{background:#111a24;border:1px solid var(--line);border-radius:14px;padding:clamp(18px,4vw,28px);width:min(620px,100%);max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.dlg h2{font:700 clamp(30px,6vw,42px)/1.02 var(--display);margin:0 0 8px}
+.dlg p{margin:0 0 12px;color:#b5c1ce;line-height:1.45}
+.f{display:flex;gap:8px;margin:8px 0}
+.f input{flex:1;font:16px var(--body);color:var(--ink);background:#0b1016;padding:9px 11px;border:1px solid var(--line);border-radius:7px;min-height:44px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.chips button{border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:6px 0 12px}
+.grid2 label{display:flex;flex-direction:column;gap:4px;font:500 14px var(--display);color:var(--muted);letter-spacing:.02em}
+select{font:15px var(--body);color:var(--ink);background:#0b1016;padding:8px;border:1px solid var(--line);border-radius:7px;min-height:42px}
+.go{display:flex;gap:8px;flex-wrap:wrap}
+.go button{flex:1;min-height:46px;font-size:15px;border:1px solid var(--line);border-radius:8px}
+.go .pri{background:var(--lamp);color:#1b1405;font-weight:600;border-color:var(--lamp)}
+.bar{height:6px;background:#1d2733;border-radius:3px;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:var(--flood);transition:width .2s}
+#st{min-height:22px;margin-top:8px;font-size:13.5px;color:#b5c1ce}
+details{margin-top:12px;font-size:13.5px;color:#b5c1ce}summary{cursor:pointer;font-weight:600;color:var(--ink)}
+details ul{margin:6px 0 0;padding-left:18px;line-height:1.5}
+@media (max-width:720px){
+  #status{width:auto;right:16px;padding:10px 12px;gap:8px}
+  #spark,.cap,.legend,#attr{display:none}
+  h1{font-size:21px}.clock{font-size:24px}
+  #dock{padding:8px;gap:6px;left:8px;right:8px;bottom:8px;max-width:calc(100% - 16px)}
+  .row{gap:6px}button{padding:7px 7px;font-size:12px}input[type=range]{width:70px}#hint{font-size:11.5px}
+  .grid2{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="map" aria-label="Contour map with live river flow"></canvas>
+
+<section class="card" id="status" aria-live="off">
+  <div class="head">
+    <div><h1 id="city">Banjir River</h1><div class="sub" id="seedline">No area loaded</div></div>
+    <div class="clock"><span id="clock">06:00</span><small id="day">Day 1</small></div>
+  </div>
+  <div class="pill" id="pill" data-l="0"><span id="pillt">Siaga IV</span><small id="pills">normal</small></div>
+  <div class="stats">
+    <div class="stat"><b id="sQ">0</b><span>m³/s leaving the area</span></div>
+    <div class="stat"><b id="sStage">0%</b><span>of bank height at the gauge</span></div>
+    <div class="stat"><b id="sRain">0</b><span id="sRainL">mm/h of rain</span></div>
+    <div class="stat"><b id="sArea">0</b><span>hectares under water</span></div>
+    <div class="stat"><b id="sBlocks">0</b><span>buildings in flood water</span></div>
+    <div class="stat"><b id="sVol">0</b><span>m³ of water on land</span></div>
+  </div>
+  <canvas id="spark" width="540" height="88"></canvas>
+  <div class="cap"><span id="sparkCap">Flow at the gauge. Dashed: bank-full</span><span id="sparkMax"></span></div>
+  <div class="legend"><span><i style="background:var(--flow)"></i>in the channel</span><span><i style="background:var(--slow)"></i>near the bank</span><span><i style="background:var(--stop)"></i>over the bank</span><span><i style="background:var(--flood)"></i>flood water</span></div>
+</section>
+
+<div id="attr"><span id="dotnote"></span><div id="scale"><i></i><span>1 km</span></div><span id="credit"></span></div>
+
+<section class="card" id="dock">
+  <div class="row">
+    <div class="seg" role="group" aria-label="Map tool">
+      <button id="tInspect" aria-pressed="true">Inspect</button>
+      <button id="tWiden" aria-pressed="false">Widen channel</button>
+      <button id="tLevee" aria-pressed="false">Raise levee</button>
+      <button id="tGate" aria-pressed="false">Floodgate</button>
+    </div>
+    <div class="seg" role="group" aria-label="Where it rains">
+      <button id="rNone" aria-pressed="false">Dry</button>
+      <button id="rUp" aria-pressed="true">Rain upstream</button>
+      <button id="rCity" aria-pressed="false">Rain on city</button>
+      <button id="rAll" aria-pressed="false">Everywhere</button>
+    </div>
+  </div>
+  <div class="row">
+    <div class="seg" role="group" aria-label="Simulation speed">
+      <button id="sp0" aria-pressed="false">Pause</button>
+      <button id="sp1" aria-pressed="false">1×</button>
+      <button id="sp4" aria-pressed="true">4×</button>
+      <button id="sp16" aria-pressed="false">16×</button>
+    </div>
+    <label class="rng" for="rain">Rain <input type="range" id="rain" min="2" max="100" step="1" value="10"><span id="rainV">10 mm/h</span></label>
+    <button class="solo" id="bTide" aria-pressed="false">High tide</button>
+    <button class="solo" id="bBurst">Cloudburst upstream</button>
+    <button class="solo" id="bNew">New area</button>
+  </div>
+  <div id="hint">Drag to pan, scroll or pinch to zoom. Hover the river or the land to read it.</div>
+</section>
+<div id="tip"></div>
+
+<div id="start" class="ov"><div class="dlg">
+  <h2>Banjir River</h2>
+  <p>Simulate rivers and floods on any real place. Rivers, canals, coastline, towns and buildings come from OpenStreetMap vector tiles, and the land surface from Terrain Tiles elevation data. The simulator also looks well beyond the map edge to find how much land drains into each river before it enters.</p>
+  <div class="f"><input id="q" placeholder="Place name or “lat, lon”" value="-6.1700, 106.8350" data-name="Jakarta · Ciliwung"></div>
+  <div class="chips" id="chips"></div>
+  <div class="grid2">
+    <label>Area<select id="size"><option value="10000">10 × 10 km</option><option value="15000">15 × 15 km</option><option value="20000" selected>20 × 20 km</option><option value="30000">30 × 30 km</option></select></label>
+    <label>Buildings<select id="bld"><option value="1" selected>Load and count them (slower)</option><option value="0">Skip (faster)</option></select></label>
+  </div>
+  <div class="go"><button class="pri" id="bLoad">Load real area</button><button id="bDemo">Invented city (offline)</button></div>
+  <div class="bar"><i id="prog"></i></div>
+  <div id="st"></div>
+  <details><summary>How it works</summary><ul>
+    <li>Each dot is a parcel of water. More dots means more flow. A stretch turns amber near its banks and red when it overtops; the overflow spreads downhill over the real terrain and collects in low ground.</li>
+    <li>OpenStreetMap rivers, canals and streams are cut into the elevation model so the simulated network follows the real channels (stream burning). Channel size is estimated from the area each point drains.</li>
+    <li>For rivers that enter from outside the map, a coarse elevation model about five times wider estimates their upstream catchment. Rain there reaches the map hours later, like banjir kiriman from upstream.</li>
+    <li>Built-up land sheds most of its rain; forest holds more back. Rain falls straight into channels with no infiltration model, and pumps, gates and drains are not mapped.</li>
+    <li>Data: © OpenStreetMap contributors via OpenFreeMap; elevation from Terrain Tiles (Mapzen, on AWS Open Data: SRTM and others). Everything is fetched by your browser, so open this file in Chrome with an internet connection.</li>
+  </ul></details>
+</div></div>
+
+<script id="sim">
+"use strict";
+/* ======================================================================
+   Hydrology. Works on a "world": a square grid of N x N cells of CS metres
+   with elevation, sea and land-cover masks, optionally real river lines
+   already cut into the terrain, and inflow points at the map edge.
+   x runs east, y runs south; (0,0) is the centre of the map.
+   ====================================================================== */
+const MANN=0.035, MAXR=60000, MAXF=70000, A_TH=0.8;
+const C_URB=.8, C_FOR=.3, C_OPEN=.5, BASE=.55;
+const SYL_A=["Tirta","Wana","Giri","Sura","Marga","Bumi","Nusa","Jaya","Karta","Sindang"];
+const SYL_B=["maya","wangi","pura","laya","sari","raja","mulya","asri","loka","kencana"];
+const KALI=["Bening","Lestari","Wening","Asri","Panjang","Gede","Tua","Besar","Sentosa","Raya"];
+const CI=["bodas","herang","beureum","hideung","awi","salak","jambe","tiis","haneut","leutik","kembang","pinang","kunir","lengkong","peundeuy","sampay","kuray","mara","gintung","lame","rengit","teureup","hanjuang","kadu"];
+const KAMPUNG=["Melati","Kenanga","Cempaka","Anggrek","Mawar","Flamboyan","Kemuning","Cendana","Teratai","Dahlia","Seruni","Beringin","Mahoni","Palem","Pelita","Harapan"];
+function mkRng(seed){let s=seed>>>0;return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* Priority flood (Barnes et al.): fills hollows so everything drains to a seed,
+   and records for each cell the neighbour it drains into. */
+function priorityFlood(el,N,isSeed,noFill){
+  const NN=N*N,recv=new Int32Array(NN).fill(-1),order=[],vis=new Uint8Array(NN),hk=[],hi=[];
+  const push=(k,c)=>{let i=hk.length;hk.push(k);hi.push(c);while(i>0){const p=(i-1)>>1;if(hk[p]<=hk[i])break;let t=hk[p];hk[p]=hk[i];hk[i]=t;t=hi[p];hi[p]=hi[i];hi[i]=t;i=p}};
+  const pop=()=>{const c=hi[0],lk=hk.pop(),li=hi.pop();if(hk.length){hk[0]=lk;hi[0]=li;let i=0;for(;;){const a=2*i+1,b=a+1;let m=i;if(a<hk.length&&hk[a]<hk[m])m=a;if(b<hk.length&&hk[b]<hk[m])m=b;if(m===i)break;let t=hk[m];hk[m]=hk[i];hk[i]=t;t=hi[m];hi[m]=hi[i];hi[i]=t;i=m}}return c};
+  for(let c=0;c<NN;c++)if(isSeed(c)){vis[c]=1;push(el[c],c)}
+  while(hk.length){const c=pop();order.push(c);const ci=c%N,cj=c/N|0;
+    for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){if(!di&&!dj)continue;const i=ci+di,j=cj+dj;if(i<0||j<0||i>=N||j>=N)continue;
+      const nb=j*N+i;if(vis[nb])continue;vis[nb]=1;
+      if(!noFill(c))el[nb]=Math.max(el[nb],el[c]+(di&&dj?.028:.02));
+      recv[nb]=c;push(el[nb],nb)}}
+  return{recv,order};
+}
+
+/* ---------- an invented world, for offline use ---------- */
+function inventWorld(seed){
+  const rnd=mkRng(seed),N=129,CS=75,HALF=(N-1)*CS/2,NN=N*N;
+  const name="Kota "+SYL_A[rnd()*SYL_A.length|0]+SYL_B[rnd()*SYL_B.length|0];
+  const lt=new Float32Array(4096);for(let i=0;i<4096;i++)lt[i]=rnd();
+  const vn=(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y);let fx=x-xi,fy=y-yi;fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);
+    const a=lt[(yi&63)*64+(xi&63)],b=lt[(yi&63)*64+((xi+1)&63)],c=lt[((yi+1)&63)*64+(xi&63)],d=lt[((yi+1)&63)*64+((xi+1)&63)];
+    return a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy};
+  const fbm=(x,y)=>{let a=.5,f=1,q=0;for(let o=0;o<4;o++){q+=a*vn(x*f+o*17.3,y*f+o*9.1);a*=.5;f*=2}return q/.9375};
+  const vph=rnd()*6.28,vamp=450+rnd()*550,voff=(rnd()-.5)*1500;
+  const valleyX=y=>voff+Math.sin(y/1900+vph)*vamp+Math.sin(y/700+vph*2)*120;
+  const coast=x=>HALF-520+Math.sin(x/900+vph)*130+Math.sin(x/330+1)*40;
+  const z=new Float32Array(NN),sea=new Uint8Array(NN);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const x=i*CS-HALF,y=j*CS-HALF,c=j*N+i;
+    if(y>coast(x)){sea[c]=1;z[c]=-3;continue}
+    const up=Math.pow(Math.max(0,1-j/(N-1)*1.05),3),dx=x-valleyX(y),wall=1-Math.exp(-dx*dx/2.25e6);
+    z[c]=Math.max(2,2+190*up+wall*(7+70*up)+(fbm(x/1700+5,y/1700+5)-.5)*(7+170*up)+Math.abs(dx)/HALF*3);
+  }
+  // the city sits on the lowland around the valley, about 40% of the way from the coast
+  const cyy=HALF*.42,cxx=valleyX(cyy),dens=(x,y)=>Math.exp(-((x-cxx)*(x-cxx)+(y-cyy)*(y-cyy))/7.3e6);
+  const cellAt=(x,y)=>{let i=Math.round((x+HALF)/CS),j=Math.round((y+HALF)/CS);i=i<0?0:i>N-1?N-1:i;j=j<0?0:j>N-1?N-1:j;return j*N+i};
+  const urban=new Uint8Array(NN),bld=new Uint16Array(NN),blocks=[],P=92;
+  for(let y=-HALF;y<HALF;y+=P)for(let x=-HALF;x<HALF;x+=P){
+    const bx=x+(rnd()-.5)*10,by=y+(rnd()-.5)*10,c=cellAt(bx,by),d=dens(bx,by),thr=.16+rnd()*.34;
+    if(sea[c]||z[c]>45||d<thr||Math.abs(bx-valleyX(by))<70)continue;
+    blocks.push([bx-33,by-33,54+rnd()*16,54+rnd()*16]);bld[c]++;
+  }
+  for(let c=0;c<NN;c++){const x=(c%N)*CS-HALF,y=(c/N|0)*CS-HALF;if(!sea[c]&&z[c]<=45&&dens(x,y)>.3)urban[c]=1}
+  const places=[];{const pool=KAMPUNG.slice();for(let t=0;t<40&&places.length<5;t++){
+    const a=rnd()*6.28,r=500+rnd()*1900,x=cxx+Math.cos(a)*r,y=cyy+Math.sin(a)*r*.8,c=cellAt(x,y);
+    if(Math.abs(x)>HALF-500||Math.abs(y)>HALF-300||sea[c]||Math.abs(x-valleyX(y))<200||places.some(p=>Math.hypot(p.x-x,p.y-y)<1100))continue;
+    places.push({x,y,name:"Kp. "+pool.splice(rnd()*pool.length|0,1)[0]})}}
+  return{real:false,name,sub:"Invented city · sheet no. "+seed,seed,N,CS,z,zs:z,burn:null,burnCls:null,wname:null,names:[],
+    sea,lake:new Uint8Array(NN),urban,forest:new Uint8Array(NN),bld,entries:[],places,hasRiv:false,cx:cxx,cy:cyy,
+    draw:{blocks,urban:[],forest:[],water:[],wline:[],road:[]},seaLabel:{x:0,y:HALF-190}};
+}
+
+/* ---------- the river model ---------- */
+function buildSim(W){
+  const rnd=mkRng((W.seed|0)^0x5bd1e995);
+  const {N,CS}=W,HALF=(N-1)*CS/2,NN=N*N,cellA=CS*CS/1e6;
+  const VOL=!W.real||CS<70?100:CS<95?200:CS<130?400:800,DD=VOL/(CS*CS),TH=A_TH/cellA,SEG=CS*2.27;
+  const sea=W.sea,lake=W.lake,zs=W.zs,urban=W.urban,forest=W.forest,bld=W.bld;
+  const el=new Float32Array(NN);for(let c=0;c<NN;c++)el[c]=W.burn&&W.burn[c]<W.z[c]?W.burn[c]:W.z[c];
+  const cellAt=(x,y)=>{let i=Math.round((x+HALF)/CS),j=Math.round((y+HALF)/CS);i=i<0?0:i>N-1?N-1:i;j=j<0?0:j>N-1?N-1:j;return j*N+i};
+  const onEdge=c=>{const i=c%N,j=c/N|0;return i===0||j===0||i===N-1||j===N-1};
+  // the map edge drains out, except where a river flows in
+  const noSeed=new Uint8Array(NN);
+  for(const en of W.entries){const ci=en.c%N,cj=en.c/N|0;for(let dj=-3;dj<=3;dj++)for(let di=-3;di<=3;di++){const i=ci+di,j=cj+dj;if(i>=0&&j>=0&&i<N&&j<N)noSeed[j*N+i]=1}}
+  const {recv,order}=priorityFlood(el,N,c=>sea[c]||(onEdge(c)&&!noSeed[c]),c=>sea[c]);
+  const acc=new Float32Array(NN);for(let c=0;c<NN;c++)acc[c]=sea[c]?0:1;
+  for(const en of W.entries)acc[en.c]+=en.ext/cellA;
+  for(let k=order.length-1;k>=0;k--){const c=order[k],r=recv[c];if(r>=0)acc[r]+=acc[c]}
+
+  // channel cells: real mapped rivers need little drainage area; elsewhere only big flow paths
+  const riv=new Uint8Array(NN),bc=W.burnCls;
+  for(let c=0;c<NN;c++){if(sea[c])continue;const b=bc?bc[c]:0;
+    riv[c]=W.hasRiv?(b?acc[c]>=TH*(b>=2?.15:.4):acc[c]>=TH*3):acc[c]>=TH}
+  for(const en of W.entries)riv[en.c]=1;
+  for(let k=order.length-1;k>=0;k--){const c=order[k];if(riv[c]){const r=recv[c];if(r>=0&&!sea[r])riv[r]=1}}
+  const nd=new Uint8Array(NN);for(let c=0;c<NN;c++)if(riv[c]){const r=recv[c];if(r>=0&&riv[r]&&nd[r]<9)nd[r]++}
+
+  const edges=[],reaches=[],reachAt=new Map(),cellEdge=new Int32Array(NN).fill(-1);
+  for(let c=0;c<NN;c++){
+    if(!riv[c]||nd[c]===1)continue;
+    const path=[c];let cur=c,mouth=false;
+    for(;;){const r=recv[cur];if(r<0)break;path.push(r);if(sea[r]){mouth=true;break}if(nd[r]>=2)break;cur=r}
+    if(path.length<2)continue;
+    let pts=path.map((p,k)=>{const q=k===path.length-1?path[k-1]:p;return{x:(p%N)*CS-HALF,y:(p/N|0)*CS-HALF,a:acc[q],z:el[q]}});
+    for(let it=0;it<2;it++){const q=[pts[0]];for(let k=0;k<pts.length-1;k++){const A=pts[k],B=pts[k+1];
+      q.push({x:A.x*.75+B.x*.25,y:A.y*.75+B.y*.25,a:A.a*.75+B.a*.25,z:A.z*.75+B.z*.25},{x:A.x*.25+B.x*.75,y:A.y*.25+B.y*.75,a:A.a*.25+B.a*.75,z:A.z*.25+B.z*.75})}
+      q.push(pts[pts.length-1]);pts=q}
+    const cum=[0];for(let k=1;k<pts.length;k++)cum.push(cum[k-1]+Math.hypot(pts[k].x-pts[k-1].x,pts[k].y-pts[k-1].y));
+    const tot=cum[cum.length-1],ns=Math.max(1,Math.round(tot/SEG)),rp=[];let m=0;
+    for(let k=0;k<=ns;k++){const d=tot*k/ns;while(m<pts.length-2&&cum[m+1]<d)m++;const f=(d-cum[m])/Math.max(1e-6,cum[m+1]-cum[m]),A=pts[m],B=pts[m+1];
+      rp.push({x:A.x+(B.x-A.x)*f,y:A.y+(B.y-A.y)*f,a:A.a+(B.a-A.a)*f,z:A.z+(B.z-A.z)*f})}
+    // a mapped name, if most of this reach follows one named river
+    let name=null;if(W.wname){const cnt=new Map();for(const p of path){const w=W.wname[p];if(w>=0)cnt.set(w,(cnt.get(w)||0)+1)}
+      let best=-1,bn=0;for(const [w,n] of cnt)if(n>bn){bn=n;best=w}if(best>=0&&bn>=path.length*.3)name=W.names[best]}
+    const R={id:reaches.length,start:c,end:path[path.length-1],mouth,edges:[],name,nameAcc:0,a0:acc[c],a1:acc[path[path.length-2]]};
+    for(let k=0;k<ns;k++){const A=rp[k],B=rp[k+1],len=Math.max(1,Math.hypot(B.x-A.x,B.y-A.y)),a=(A.a+B.a)/2,Akm=a*cellA;
+      const e={id:edges.length,ax:A.x,ay:A.y,bx:B.x,by:B.y,len,ux:(B.x-A.x)/len,uy:(B.y-A.y)/len,acc:a,Akm,
+        w:4+4*Math.sqrt(Akm),D:.8+.213*Math.sqrt(Akm),levee:0,widened:0,gate:false,narrow:false,urban:false,main:false,
+        zA:A.z,zB:B.z,S0:0,next:null,ups:[],win:null,hv:0,reach:R,stretch:null,pos:[],lat:[],hs:0,v:0,q:0,inAcc:rnd(),
+        cU:0,cR:0,nb:0,ratio:0,dw:1};
+      edges.push(e);R.edges.push(e)}
+    for(let k=0;k<path.length-1;k++)cellEdge[path[k]]=R.edges[Math.min(ns-1,k/(path.length-1)*ns|0)].id;
+    reaches.push(R);reachAt.set(c,R);
+  }
+  for(const R of reaches){for(let k=0;k<R.edges.length-1;k++)R.edges[k].next=R.edges[k+1];
+    const dn=R.mouth?null:reachAt.get(R.end);const last=R.edges[R.edges.length-1];last.next=dn?dn.edges[0]:null;last.toSea=R.mouth}
+  for(const e of edges)if(e.next)e.next.ups.push(e);
+  // each piece reads its depth from a short window of neighbours in the same reach, which keeps the flow from clumping
+  for(const R of reaches)R.edges.forEach((e,k)=>{e.win=R.edges.slice(Math.max(0,k-2),k+3)});
+  // stretches: about five pieces of channel that the tools act on as one
+  const stretches=[];
+  for(const R of reaches){const n=R.edges.length,k=Math.max(1,Math.round(n/5));
+    for(let q=0;q<k;q++){const st={id:stretches.length,edges:R.edges.slice(q*n/k|0,(q+1)*n/k|0),reach:R};if(!st.edges.length)continue;
+      for(const e of st.edges)e.stretch=st;stretches.push(st)}}
+  // bed slope read off the terrain over about ten pieces of channel, so one flat cell does not dam the river
+  for(const e of edges){let u=e,d=e,L=e.len;for(let k=0;k<4;k++){let b=null;for(const q of u.ups)if(!b||q.acc>b.acc)b=q;if(b){u=b;L+=u.len}if(d.next){d=d.next;L+=d.len}}
+    e.S0=Math.max(5e-4,Math.min(.012,(u.zA-d.zB)/L))}
+  // main stem: from the biggest outlet upstream, always taking the larger branch
+  const stem=[];{let cur=null;for(const e of edges)if(!e.next&&(!cur||e.acc>cur.acc))cur=e;
+    while(cur){cur.main=true;stem.push(cur);let b=null;for(const u of cur.ups)if(!b||u.acc>b.acc)b=u;cur=b}}
+  // the gauge: the biggest channel close to the place the map is centred on
+  const cx=W.cx,cy=W.cy;let gauge=null;
+  for(const rad of [HALF*.3,HALF*.6,HALF*2]){for(const e of edges){const d=Math.hypot((e.ax+e.bx)/2-cx,(e.ay+e.by)/2-cy);if(d<rad&&(!gauge||e.acc>gauge.acc))gauge=e}if(gauge)break}
+  if(!W.real&&stem.length){const d=e=>Math.hypot((e.ax+e.bx)/2-cx,(e.ay+e.by)/2-(cy-1400));gauge=stem.reduce((b,e)=>d(e)<d(b)?e:b,stem[0])}   // just upstream of the invented city
+  // stretches through built-up land: some are squeezed by buildings
+  for(const st of stretches){const e=st.edges[st.edges.length>>1];
+    if(urban[cellAt((e.ax+e.bx)/2,(e.ay+e.by)/2)]){const nar=rnd()<.4;for(const q of st.edges){q.urban=true;if(nar){q.narrow=true;q.w*=.82}}}}
+  // invented names: a stream keeps its name downstream until a bigger one swallows it
+  let riverName=gauge&&gauge.reach.name;
+  if(!W.real){const pool=CI.slice();for(let i=pool.length-1;i>0;i--){const j=rnd()*(i+1)|0;[pool[i],pool[j]]=[pool[j],pool[i]]}let pi=0;
+    for(const R of reaches.slice().sort((a,b)=>a.a0-b.a0)){if(!R.name)R.name="Ci"+pool[pi++%pool.length];
+      const dn=R.mouth?null:reachAt.get(R.end);if(dn&&R.a1>dn.nameAcc){dn.name=R.name;dn.nameAcc=R.a1}}
+    riverName="Kali "+KALI[rnd()*KALI.length|0];for(const e of stem)e.reach.name=riverName}
+  // which channel piece each cell of land drains into, and how much of its rain runs off
+  const reCell=cellEdge.slice();
+  for(const e of edges)for(const f of [.2,.5,.8]){const c=cellAt(e.ax+e.ux*e.len*f,e.ay+e.uy*e.len*f);if(!sea[c]&&reCell[c]<0)reCell[c]=e.id}
+  {const own=new Int32Array(NN).fill(-1);
+   for(const c of order){if(sea[c])continue;const r=recv[c];own[c]=cellEdge[c]>=0?cellEdge[c]:r>=0?own[r]:-1;
+     if(own[c]>=0){const e=edges[own[c]];e.nb++;if(urban[c])e.cU+=C_URB;else e.cR+=forest[c]?C_FOR:C_OPEN}}}
+  const run=edges.slice().sort((a,b)=>b.acc-a.acc);   // downstream first
+  // rivers that enter from beyond the map: their catchment drains through a slow store
+  const entries=[];
+  for(const en of W.entries){if(en.ext<1)continue;let e=cellEdge[en.c]>=0?edges[cellEdge[en.c]]:null;
+    if(!e){let bd=1e9;for(const q of edges){const d=Math.hypot(q.ax-en.x,q.ay-en.y);if(d<bd){bd=d;e=q}}}
+    if(e)entries.push({x:en.x,y:en.y,nx:en.nx,ny:en.ny,ext:en.ext,e,Tk:1+.25*Math.sqrt(en.ext),store:0,q:0,name:e.reach.name})}
+
+  const cnt=new Uint16Array(NN),fd=new Float32Array(NN),fx=new Float32Array(MAXF),fy=new Float32Array(MAXF);
+  let hasSea=false;for(let c=0;c<NN;c++)if(sea[c]){hasSea=true;break}
+  const S={W,real:W.real,N,CS,HALF,VOL,DD,el,zs,sea,lake,urban,forest,bld,acc,cellAt,edges,stretches,reaches,stem,gauge,entries,
+    places:W.places,name:W.name,sub:W.sub,seed:W.seed,cnt,fd,fx,fy,nf:0,riverName,cx,cy,hasSea,
+    t:0,clock:360,region:"up",rain:10,burst:0,tide:false,dots:0,outQ:0,spilled:0,rainHill:0,rainLow:0};
+  const capOf=e=>e.w*(e.D+e.levee)*e.len/VOL;
+  const qbf=e=>Math.pow(e.D+e.levee,5/3)*e.w*Math.sqrt(e.S0)/MANN;
+  S.capOf=capOf;S.qbf=qbf;
+  let outAcc=0,outT=0;
+  const qExt=(en,rh)=>(rh*C_OPEN+BASE)*en.ext/3.6;     // m³/s from ext km² at rh mm/h
+  S.primeEntries=()=>{for(const en of entries){en.q=qExt(en,0);en.store=en.q*en.Tk*3600}};
+
+  function spill(e,k){
+    for(;k>0;k--){const n=e.pos.length;if(!n)return;const i=rnd()*n|0,p=e.pos[i];e.pos[i]=e.pos[n-1];e.lat[i]=e.lat[n-1];e.pos.pop();e.lat.pop();S.dots--;
+      if(S.nf>=MAXF)continue;
+      const px=e.ax+e.ux*p,py=e.ay+e.uy*p,o0=Math.max(CS,e.w),cl=cellAt(px+e.uy*o0,py-e.ux*o0),cr=cellAt(px-e.uy*o0,py+e.ux*o0);
+      const sl=zs[cl]+cnt[cl]*DD,sr=zs[cr]+cnt[cr]*DD,side=Math.abs(sl-sr)<.05?(rnd()<.5?1:-1):(sl<sr?1:-1),o=e.w/2+12+rnd()*Math.max(50,CS*.7);
+      const X=px+e.uy*o*side,Y=py-e.ux*o*side;fx[S.nf]=X;fy[S.nf]=Y;S.nf++;cnt[cellAt(X,Y)]++;S.spilled++}
+  }
+  function stepFlood(dt){
+    const lim=HALF+CS*.48,vk=9*Math.sqrt(75/CS);
+    for(let p=S.nf-1;p>=0;p--){
+      let x=fx[p],y=fy[p];const c=cellAt(x,y);let gone=sea[c]||(lake[c]&&rnd()<dt/60)||rnd()<dt*3e-5;
+      if(!gone){const ed=reCell[c];if(ed>=0){const e=edges[ed];
+        if(e.hs<e.D*.85&&e.pos.length<capOf(e)*.85&&rnd()<dt/25){
+          const t=(x-e.ax)*e.ux+(y-e.ay)*e.uy;e.pos.push(t<0?0:t>e.len-1?e.len-1:t);e.lat.push(rnd()*2-1);S.dots++;gone=true}}}
+      if(gone){cnt[c]=cnt[c]>0?cnt[c]-1:0;S.nf--;fx[p]=fx[S.nf];fy[p]=fy[S.nf];continue}
+      const ci=c%N,cj=c/N|0,s0=zs[c]+cnt[c]*DD;let bs=s0-DD,bi=0,bj=0;
+      for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){if(!di&&!dj)continue;const i=ci+di,j=cj+dj;if(i<0||j<0||i>=N||j>=N)continue;
+        const nb=j*N+i,sn=zs[nb]+cnt[nb]*DD;if(sn<bs){bs=sn;bi=di;bj=dj}}
+      if(bi||bj){const d=bi&&bj?.7071:1,sp=Math.min(1.4,.2+vk*Math.sqrt((s0-bs)/(CS/d)))*dt;x+=bi*d*sp;y+=bj*d*sp}
+      x+=(rnd()-.5)*.5*dt;y+=(rnd()-.5)*.5*dt;
+      if(x<-lim||x>lim||y<-lim||y>lim){cnt[c]=cnt[c]>0?cnt[c]-1:0;S.nf--;fx[p]=fx[S.nf];fy[p]=fy[S.nf];continue}   // ran off the map
+      fx[p]=x;fy[p]=y;
+      const c2=cellAt(x,y);if(c2!==c){cnt[c]=cnt[c]>0?cnt[c]-1:0;cnt[c2]++}
+    }
+    const a=Math.min(1,dt/45);for(let c=0;c<NN;c++)fd[c]+=(cnt[c]*DD-fd[c])*a;
+  }
+  S.step=dt=>{
+    S.t+=dt;S.clock+=dt/60;
+    let rh=S.region==="up"||S.region==="all"?S.rain:0;const rl=S.region==="city"||S.region==="all"?S.rain:0;
+    if(S.burst>0){S.burst-=dt;rh+=90}
+    S.rainHill=rh;S.rainLow=rl;
+    const kq=CS*CS/3.6e6/VOL*dt,a=Math.min(1,dt/30);
+    for(const en of entries){en.store+=qExt(en,rh)*dt;en.q=en.store/(en.Tk*3600);en.store-=en.q*dt;en.e.inAcc+=en.q*dt/VOL}
+    for(const e of run){
+      e.inAcc+=kq*(rl*e.cU+rh*e.cR+BASE*e.nb);
+      while(e.inAcc>=1){e.inAcc--;if(S.dots<MAXR){e.pos.push(rnd()*e.len);e.lat.push(rnd()*2-1);S.dots++}}
+      e.hs+=(e.pos.length*VOL/(e.len*e.w)-e.hs)*a;e.ratio=e.hs/(e.D+e.levee);
+    }
+    for(const e of run){
+      // Manning flow down the bed slope, slowed when the water downstream stands
+      // higher against its banks than the water here (backwater)
+      let hv=0;for(const q of e.win)hv+=q.hs;hv/=e.win.length;e.hv=hv;
+      const nx=e.next,fb=hv-e.D,fbn=nx?nx.hv-nx.D:-((e.toSea&&S.tide)?.22:.78)*e.D;
+      let v=Math.pow(hv,.6667)*Math.sqrt(e.S0)/MANN*Math.max(.08,Math.min(1.4,1+(fb-fbn)/2.5));
+      if(v>4)v=4;if(e.gate)v=0;e.v=v;
+      const pos=e.pos,lat=e.lat,L=e.len;e.q+=(pos.length/L*v*VOL-e.q)*a;
+      if(v>0)for(let i=pos.length-1;i>=0;i--){
+        const l=lat[i],p=pos[i]+v*(.72+.42*(1-l*l))*dt;
+        if(p<L){pos[i]=p;continue}
+        const n=pos.length-1;pos[i]=pos[n];lat[i]=lat[n];pos.pop();lat.pop();
+        if(nx){nx.pos.push(Math.min(nx.len-1,p-L));nx.lat.push(l)}else{S.dots--;outAcc++}
+      }
+      const over=e.pos.length-capOf(e);if(over>0)spill(e,Math.ceil(over*Math.min(1,dt/25)));
+    }
+    stepFlood(dt);
+    outT+=dt;if(outT>240){S.outQ+=.5*(outAcc*VOL/outT-S.outQ);outAcc=0;outT=0}
+  };
+  S.stats=()=>{let cells=0,uc=0,b=0;for(let c=0;c<NN;c++){if(fd[c]>=.12){cells++;if(urban[c])uc++}if(fd[c]>=.2)b+=bld[c]}
+    return{cells,ha:cells*CS*CS/1e4,urbHa:uc*CS*CS/1e4,bld:b,vol:S.nf*VOL,stage:gauge?gauge.hs/gauge.D:0,q:gauge?gauge.q:0,out:S.outQ}};
+  S.widen=st=>{if(st.edges[0].widened>=3)return false;for(const e of st.edges){e.widened++;e.w*=1.3}return true};
+  S.levee=st=>{if(st.edges[0].levee>=3)return false;for(const e of st.edges)e.levee++;return true};
+  S.toggleGate=st=>{const e=st.edges[st.edges.length-1];e.gate=!e.gate;return e.gate};
+  return S;
+}
+</script>
+
+<script id="loader">
+"use strict";
+/* ======================================================================
+   Real places: geocoding, Terrain Tiles elevation (terrarium PNG) and
+   OpenFreeMap vector tiles, decoded in the browser.
+   ====================================================================== */
+const KY=110574;
+const lon2t=(lon,z)=>Math.floor((lon+180)/360*2**z);
+const lat2t=(lat,z)=>{const r=lat*Math.PI/180;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z)};
+async function fetchTO(url,opt,ms){const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),ms);try{return await fetch(url,{...opt,signal:ac.signal})}finally{clearTimeout(tm)}}
+async function pool(jobs,n,fn){let i=0;await Promise.all(Array.from({length:n},async()=>{while(i<jobs.length){const j=jobs[i++];await fn(j)}}))}
+
+async function geocode(q){const m=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if(m)return{lat:+m[1],lon:+m[2],name:`${(+m[1]).toFixed(3)}, ${(+m[2]).toFixed(3)}`};
+  const r=await fetchTO("https://nominatim.openstreetmap.org/search?format=json&limit=1&q="+encodeURIComponent(q),{},15000);
+  const j=await r.json();if(!j.length)throw new Error("place not found");
+  return{lat:+j[0].lat,lon:+j[0].lon,name:j[0].display_name.split(",").slice(0,2).join(",")}}
+
+/* Elevation: Terrain Tiles in terrarium encoding, height = R*256 + G + B/256 - 32768 */
+async function loadDEM(z,w,s,e,n,onP){
+  const x0=lon2t(w,z),x1=lon2t(e,z),y0=lat2t(n,z),y1=lat2t(s,z),jobs=[],tiles=new Map();
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)jobs.push([x,y]);
+  let done=0,fail=0;const cv=document.createElement("canvas");cv.width=cv.height=256;const g=cv.getContext("2d",{willReadFrequently:true});
+  await pool(jobs,6,async([x,y])=>{
+    try{const r=await fetchTO(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`,{},30000);if(!r.ok)throw 0;
+      const bmp=await createImageBitmap(await r.blob(),{colorSpaceConversion:"none",premultiplyAlpha:"none"});
+      g.clearRect(0,0,256,256);g.drawImage(bmp,0,0);const d=g.getImageData(0,0,256,256).data,h=new Float32Array(65536);
+      for(let i=0;i<65536;i++)h[i]=d[4*i]*256+d[4*i+1]+d[4*i+2]/256-32768;tiles.set(x+","+y,h)}catch(err){fail++}
+    onP(++done/jobs.length)});
+  if(fail>jobs.length/3)throw new Error(`${fail} of ${jobs.length} elevation tiles failed to load`);
+  const NP=2**z*256;
+  const get=(ix,iy)=>{const tx=Math.floor(ix/256),ty=Math.floor(iy/256),h=tiles.get(tx+","+ty);return h?h[(iy-ty*256)*256+(ix-tx*256)]:NaN};
+  return(lon,lat)=>{const r=lat*Math.PI/180,gx=(lon+180)/360*NP-.5,gy=(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*NP-.5;
+    const ix=Math.floor(gx),iy=Math.floor(gy),fx=gx-ix,fy=gy-iy;
+    const a=get(ix,iy),b=get(ix+1,iy),c=get(ix,iy+1),d=get(ix+1,iy+1);
+    if(a===a&&b===b&&c===c&&d===d)return a*(1-fx)*(1-fy)+b*fx*(1-fy)+c*(1-fx)*fy+d*fx*fy;
+    let q=0,k=0;for(const v of [a,b,c,d])if(v===v){q+=v;k++}return k?q/k:NaN}}
+function fillNaN(a,N){for(let pass=0;pass<200;pass++){let left=0;
+  for(let c=0;c<N*N;c++){if(a[c]===a[c])continue;const i=c%N,j=c/N|0;let q=0,k=0;
+    for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=i+di,y=j+dj;if(x<0||y<0||x>=N||y>=N)continue;const v=a[y*N+x];if(v===v){q+=v;k++}}
+    if(k)a[c]=q/k;else left++}if(!left)return true}return false}
+function blur(a,N){const o=new Float32Array(N*N);for(let j=0;j<N;j++)for(let i=0;i<N;i++){let q=0,k=0;
+  for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){const x=i+di,y=j+dj;if(x<0||y<0||x>=N||y>=N)continue;const w=di||dj?1:2;q+=a[y*N+x]*w;k+=w}o[j*N+i]=q/k}return o}
+
+/* ---------- Mapbox Vector Tile decoding (as in Urban Front) ---------- */
+const TD=new TextDecoder();
+function decodeMVT(buf){const b=new Uint8Array(buf),dv=new DataView(buf);let p=0;
+  const vi=()=>{let r=0,s=1,c;do{c=b[p++];r+=(c&127)*s;s*=128}while(c&128);return r};
+  const skip=w=>{if(w===0)vi();else if(w===1)p+=8;else if(w===2){const l=vi();p+=l}else if(w===5)p+=4};
+  const str=()=>{const l=vi();const s=TD.decode(b.subarray(p,p+l));p+=l;return s};
+  const packed=()=>{const l=vi(),e=p+l,a=[];while(p<e)a.push(vi());return a};
+  const layers={};
+  while(p<b.length){const tag=vi(),f=Math.floor(tag/8),w=tag&7;
+    if(f===3&&w===2){const ln=vi(),e=p+ln;const L={name:"",keys:[],vals:[],feats:[],extent:4096};
+      while(p<e){const t2=vi(),f2=Math.floor(t2/8),w2=t2&7;
+        if(f2===1)L.name=str();
+        else if(f2===2){const fl=vi(),fe=p+fl;const F={tags:[],type:0,geom:[]};while(p<fe){const t3=vi(),f3=Math.floor(t3/8),w3=t3&7;
+            if(f3===2&&w3===2)F.tags=packed();else if(f3===3)F.type=vi();else if(f3===4&&w3===2)F.geom=packed();else skip(w3)}p=fe;L.feats.push(F)}
+        else if(f2===3)L.keys.push(str());
+        else if(f2===4){const vl=vi(),ve=p+vl;let v=null;while(p<ve){const t4=vi(),f4=Math.floor(t4/8),w4=t4&7;
+            if(f4===1)v=str();else if(f4===2){v=dv.getFloat32(p,true);p+=4}else if(f4===3){v=dv.getFloat64(p,true);p+=8}
+            else if(f4===4||f4===5)v=vi();else if(f4===6){const n=vi();v=n%2?-(n+1)/2:n/2}else if(f4===7)v=!!vi();else skip(w4)}p=ve;L.vals.push(v)}
+        else if(f2===5)L.extent=vi();else skip(w2)}
+      p=e;layers[L.name]=L}else skip(w)}
+  return layers}
+function featParts(F){const g=F.geom,parts=[];let cur=null,x=0,y=0,i=0;const zz=n=>n%2?-(n+1)/2:n/2;
+  while(i<g.length){const cmd=g[i]&7,cnt=g[i]>>3;i++;
+    if(cmd===1)for(let k=0;k<cnt;k++){x+=zz(g[i++]);y+=zz(g[i++]);cur=[[x,y]];parts.push(cur)}
+    else if(cmd===2)for(let k=0;k<cnt;k++){x+=zz(g[i++]);y+=zz(g[i++]);cur.push([x,y])}
+    else if(cmd===7&&cur)cur.push(cur[0])}
+  return parts}
+function featProps(L,F){const o={};for(let k=0;k<F.tags.length;k+=2)o[L.keys[F.tags[k]]]=L.vals[F.tags[k+1]];return o}
+
+const ROADCLS={motorway:5,trunk:5,primary:4,secondary:3,tertiary:2};
+const URBANCLS=new Set(["residential","commercial","industrial","retail","railway","school","university","hospital","garages","military"]);
+const FORESTCLS=new Set(["wood","forest"]);
+const WAYCLS={river:3,canal:2,stream:1};
+const PLACEV={city:6,town:5,suburb:4,village:3,quarter:2,neighbourhood:1};
+const SEACLS=new Set(["ocean","dock"]);
+
+async function loadReal(opt,say,prog){
+  const g=await geocode(opt.q);const lat0=g.lat,lon0=g.lon,KX=111320*Math.cos(lat0*Math.PI/180);
+  const toLL=(x,y)=>[lon0+x/KX,lat0-y/KY],fromLL=(lon,lat)=>[(lon-lon0)*KX,-(lat-lat0)*KY];
+  const S=opt.size,CS=Math.round(S/180/5)*5,N=(Math.round(S/CS)+1)|1,HALF=(N-1)*CS/2,NN=N*N,EXT=HALF+CS/2;
+  const mpp=z=>156543*Math.cos(lat0*Math.PI/180)/2**z;
+
+  // 1. coarse terrain about five times wider, to find catchments beyond the map edge
+  say("Reading the wider landscape for upstream catchments…");
+  const SB=Math.max(60000,Math.min(140000,S*5)),NB=221,CB=SB/(NB-1),HB=SB/2;
+  let zb=7;while(zb<11&&mpp(zb)>CB*.8)zb++;
+  const [bw,bn]=toLL(-HB-CB,-HB-CB),[be,bs]=toLL(HB+CB,HB+CB);
+  const demB=await loadDEM(zb,bw,bs,be,bn,v=>prog(.02+.12*v));
+  const elB=new Float32Array(NB*NB);for(let j=0;j<NB;j++)for(let i=0;i<NB;i++){const [lo,la]=toLL(i*CB-HB,j*CB-HB);elB[j*NB+i]=demB(lo,la)}
+  if(!fillNaN(elB,NB))throw new Error("no elevation data here");
+  const seaB=new Uint8Array(NB*NB);for(let c=0;c<NB*NB;c++)seaB[c]=elB[c]<-.5?1:0;
+  const fB=priorityFlood(elB,NB,c=>{const i=c%NB,j=c/NB|0;return seaB[c]||i===0||j===0||i===NB-1||j===NB-1},c=>seaB[c]);
+  const accB=new Float32Array(NB*NB);for(let c=0;c<NB*NB;c++)accB[c]=seaB[c]?0:1;
+  for(let k=fB.order.length-1;k>=0;k--){const c=fB.order[k],r=fB.recv[c];if(r>=0)accB[r]+=accB[c]}
+  const inBox=(x,y)=>Math.abs(x)<=EXT&&Math.abs(y)<=EXT;let cross=[];
+  for(let c=0;c<NB*NB;c++){const r=fB.recv[c];if(r<0||seaB[r])continue;const x=(c%NB)*CB-HB,y=(c/NB|0)*CB-HB,xr=(r%NB)*CB-HB,yr=(r/NB|0)*CB-HB;
+    if(!inBox(x,y)&&inBox(xr,yr)){const A=accB[c]*CB*CB/1e6;if(A<2)continue;const m=cross.find(q=>Math.hypot(q.x-xr,q.y-yr)<1500);if(m)m.A+=A;else cross.push({x:xr,y:yr,A})}}
+  cross.sort((a,b)=>b.A-a.A);
+
+  // 2. fine terrain
+  say("Downloading elevation…");
+  let zf=10;while(zf<13&&mpp(zf)>CS*.6)zf++;
+  const [fw,fn]=toLL(-EXT-CS,-EXT-CS),[fe,fs]=toLL(EXT+CS,EXT+CS);
+  const dem=await loadDEM(zf,fw,fs,fe,fn,v=>prog(.14+.16*v));
+  let z=new Float32Array(NN);for(let j=0;j<N;j++)for(let i=0;i<N;i++){const [lo,la]=toLL(i*CS-HALF,j*CS-HALF);z[j*N+i]=dem(lo,la)}
+  if(!fillNaN(z,N))throw new Error("no elevation data here");
+  z=blur(z,N);
+
+  // 3. OpenStreetMap vector tiles
+  say("Downloading rivers, coast, towns and buildings…");
+  const tj=await (await fetchTO("https://tiles.openfreemap.org/planet",{},20000)).json();const tpl=tj.tiles[0];
+  const zt=opt.buildings?14:13;
+  const tx0=lon2t(fw,zt),tx1=lon2t(fe,zt),ty0=lat2t(fn,zt),ty1=lat2t(fs,zt),jobs=[];
+  for(let x=tx0;x<=tx1;x++)for(let y=ty0;y<=ty1;y++)jobs.push([x,y]);
+  const R=2048,bldCv=document.createElement("canvas");bldCv.width=bldCv.height=R;const bg=bldCv.getContext("2d");
+  bg.setTransform(R/(2*EXT),0,0,R/(2*EXT),R/2,R/2);bg.fillStyle="rgba(214,224,238,.30)";
+  const D={wline:[],water:[],sea:[],urban:[],forest:[],road:[],places:[]},bld=new Uint16Array(NN),seen=new Set();
+  const cellOf=(x,y)=>{const i=Math.round((x+HALF)/CS),j=Math.round((y+HALF)/CS);return i<0||j<0||i>=N||j>=N?-1:j*N+i};
+  let done=0,fail=0;
+  await pool(jobs,6,async([tx,ty])=>{
+    try{const r=await fetchTO(tpl.replace("{z}",zt).replace("{x}",tx).replace("{y}",ty),{},30000);if(!r.ok)throw 0;
+      const L=decodeMVT(await r.arrayBuffer()),n=2**zt;
+      const conv=ext=>([px,py])=>{const wx=(tx+px/ext)/n,wy=(ty+py/ext)/n;return fromLL(wx*360-180,Math.atan(Math.sinh(Math.PI*(1-2*wy)))*180/Math.PI)};
+      const rings=(Ly,F,c)=>featParts(F).map(r=>r.map(c));
+      if(L.water){const c=conv(L.water.extent);for(const F of L.water.feats){if(F.type!==3)continue;const p=featProps(L.water,F);(SEACLS.has(p.class)?D.sea:D.water).push(rings(L.water,F,c))}}
+      if(L.waterway){const c=conv(L.waterway.extent);for(const F of L.waterway.feats){if(F.type!==2)continue;const p=featProps(L.waterway,F);const k=WAYCLS[p.class];if(!k||p.brunnel==="tunnel")continue;
+        const nm=p["name:latin"]||p.name_en||p.name||null;for(const part of featParts(F))D.wline.push({cls:k,name:nm,pts:part.map(c)})}}
+      for(const nm of ["landuse","landcover"]){const Ly=L[nm];if(!Ly)continue;const c=conv(Ly.extent);for(const F of Ly.feats){if(F.type!==3)continue;const p=featProps(Ly,F);
+        if(URBANCLS.has(p.class))D.urban.push(rings(Ly,F,c));else if(FORESTCLS.has(p.class)||p.subclass==="forest"||p.subclass==="wood")D.forest.push(rings(Ly,F,c))}}
+      if(L.transportation){const c=conv(L.transportation.extent);for(const F of L.transportation.feats){if(F.type!==2)continue;const k=ROADCLS[featProps(L.transportation,F).class];if(!k)continue;
+        for(const part of featParts(F))D.road.push({cls:k,pts:part.map(c)})}}
+      if(L.building){const c=conv(L.building.extent);bg.beginPath();for(const F of L.building.feats){if(F.type!==3)continue;
+        // OpenFreeMap merges neighbouring buildings into one feature; each outer ring (clockwise in tile space) is one building
+        for(const part of featParts(F)){if(part.length<3)continue;let ar=0,sx=0,sy=0;
+          for(let k=0;k<part.length-1;k++){ar+=part[k][0]*part[k+1][1]-part[k+1][0]*part[k][1];sx+=part[k][0];sy+=part[k][1]}
+          const q=part.map(c);bg.moveTo(q[0][0],q[0][1]);for(let k=1;k<q.length;k++)bg.lineTo(q[k][0],q[k][1]);
+          if(ar>0){const [cx,cy]=c([sx/(part.length-1),sy/(part.length-1)]),cc=cellOf(cx,cy);if(cc>=0&&bld[cc]<65000)bld[cc]++}}}bg.fill("evenodd")}
+      if(L.place){const c=conv(L.place.extent);for(const F of L.place.feats){const p=featProps(L.place,F);const v=PLACEV[p.class];if(!v)continue;const nm=p["name:latin"]||p.name_en||p.name;if(!nm)continue;
+        const [x,y]=c(featParts(F)[0][0]);const key=nm+"|"+Math.round(x/500)+"|"+Math.round(y/500);if(seen.has(key))continue;seen.add(key);D.places.push({name:nm,v,rank:p.rank||99,x,y})}}
+    }catch(err){fail++}
+    prog(.30+.55*(++done/jobs.length));say(`Downloading map tiles… ${done} of ${jobs.length}`)});
+  if(fail>jobs.length/3)throw new Error(`${fail} of ${jobs.length} map tiles failed to load`);
+
+  // 4. rasterise onto the grid
+  say("Building the terrain and river grid…");await new Promise(r=>setTimeout(r,20));
+  const fill=(rs,fn)=>{let y0=1e12,y1=-1e12;for(const r of rs)for(const q of r){if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1]}
+    const r0=Math.max(0,Math.ceil((y0+HALF)/CS)),r1=Math.min(N-1,Math.floor((y1+HALF)/CS)),xs=[];
+    for(let cy=r0;cy<=r1;cy++){const yc=cy*CS-HALF;xs.length=0;
+      for(const r of rs)for(let k=0;k<r.length-1;k++){const a=r[k],b=r[k+1];if((a[1]>yc)!==(b[1]>yc))xs.push(a[0]+(yc-a[1])*(b[0]-a[0])/(b[1]-a[1]))}
+      xs.sort((p,q)=>p-q);for(let k=0;k+1<xs.length;k+=2){const c0=Math.max(0,Math.ceil((xs[k]+HALF)/CS)),c1=Math.min(N-1,Math.floor((xs[k+1]+HALF)/CS));for(let cx=c0;cx<=c1;cx++)fn(cy*N+cx)}}};
+  const sea=new Uint8Array(NN),lake=new Uint8Array(NN),urban=new Uint8Array(NN),forest=new Uint8Array(NN);
+  D.forest.forEach(r=>fill(r,c=>forest[c]=1));D.urban.forEach(r=>fill(r,c=>urban[c]=1));
+  D.water.forEach(r=>fill(r,c=>lake[c]=1));D.sea.forEach(r=>fill(r,c=>{sea[c]=1;lake[c]=0}));
+  if(!D.sea.length)for(let c=0;c<NN;c++)if(z[c]<-1)sea[c]=1;
+  const dense=Math.max(3,Math.round(4*CS*CS/1e4));for(let c=0;c<NN;c++)if(bld[c]>=dense)urban[c]=1;
+  for(let c=0;c<NN;c++)if(sea[c]){urban[c]=0;forest[c]=0}
+
+  // 5. cut the mapped rivers into the terrain, always falling in the direction of flow
+  const burn=new Float32Array(NN).fill(Infinity),burnCls=new Uint8Array(NN),wname=new Int16Array(NN).fill(-1),names=[],nameIdx=new Map(),osmEntries=[];
+  const DEPTH=[0,2,5,6];
+  for(const L of D.wline){
+    const cells=[];let last=-2;
+    for(let k=0;k<L.pts.length-1;k++){const [ax,ay]=L.pts[k],[bx,by]=L.pts[k+1],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/(CS*.3)));
+      for(let s=0;s<=n;s++){const c=cellOf(ax+(bx-ax)*s/n,ay+(by-ay)*s/n);if(c!==last){cells.push(c);last=c}}}
+    const ins=cells.filter(c=>c>=0);if(ins.length<2)continue;
+    const m=Math.max(1,Math.min(3,ins.length>>1));let za=0,zb2=0;for(let k=0;k<m;k++){za+=z[ins[k]];zb2+=z[ins[ins.length-1-k]]}
+    if(za/m<zb2/m-2)cells.reverse();            // OSM draws waterways downstream; trust it unless the line clearly runs uphill
+    if(cells[0]<0&&L.cls>=2){const f=cells.find(c=>c>=0);osmEntries.push({c:f,cls:L.cls})}
+    let ni=-1;if(L.name){if(!nameIdx.has(L.name)){nameIdx.set(L.name,names.length);names.push(L.name)}ni=nameIdx.get(L.name)}
+    let run=Infinity;const dep=DEPTH[L.cls];
+    for(const c of cells){if(c<0||sea[c])continue;const t=Math.min(z[c]-dep,run);if(t<burn[c])burn[c]=t;run=t-.003;
+      if(L.cls>burnCls[c]){burnCls[c]=L.cls;if(ni>=0)wname[c]=ni}else if(L.cls===burnCls[c]&&wname[c]<0)wname[c]=ni}
+  }
+  // 6. where rivers come in from beyond the edge, and how much land drains to each
+  const cpos=c=>[(c%N)*CS-HALF,(c/N|0)*CS-HALF];
+  osmEntries.sort((a,b)=>b.cls-a.cls);
+  const ents=[];for(const o of osmEntries){const [x,y]=cpos(o.c);if(ents.some(q=>Math.hypot(q.x-x,q.y-y)<CS*4))continue;ents.push({c:o.c,x,y,ext:0,cls:o.cls})}
+  for(const cr of cross){let best=null,bd=2500;for(const q of ents){const d=Math.hypot(q.x-cr.x,q.y-cr.y)*(q.cls===3?.6:1);if(d<bd){bd=d;best=q}}
+    if(best){best.ext+=cr.A;continue}
+    if(cr.A<8)continue;
+    let bc=-1,bz=1e9;for(let j=0;j<N;j++)for(let i=0;i<N;i++){if(Math.min(i,j,N-1-i,N-1-j)<1||Math.min(i,j,N-1-i,N-1-j)>3)continue;const c=j*N+i,[x,y]=cpos(c);
+      if(Math.hypot(x-cr.x,y-cr.y)>1200||sea[c])continue;const zz=Math.min(z[c],burn[c]);if(zz<bz){bz=zz;bc=c}}
+    if(bc>=0){const [x,y]=cpos(bc);ents.push({c:bc,x,y,ext:cr.A})}}
+  for(const q of ents){const i=q.c%N,j=q.c/N|0,dmin=Math.min(i,j,N-1-i,N-1-j);q.nx=dmin===i?1:dmin===N-1-i?-1:0;q.ny=q.nx?0:dmin===j?1:-1}
+
+  // places to label: the most important, spread out
+  const places=[];for(const p of D.places.sort((a,b)=>b.v-a.v||a.rank-b.rank)){if(places.length>=14)break;
+    if(Math.abs(p.x)>HALF*.95||Math.abs(p.y)>HALF*.95||places.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<S/9))continue;places.push(p)}
+  let hasRiv=false;for(let c=0;c<NN;c++)if(burnCls[c]>=2){hasRiv=true;break}
+  return{real:true,name:opt.name||g.name,sub:`${lat0.toFixed(4)}, ${lon0.toFixed(4)} · ${S/1000} × ${S/1000} km`,seed:Math.round(Math.abs(lat0*1e4+lon0*1e3))%100000,
+    N,CS,z,zs:z,burn,burnCls,wname,names,sea,lake,urban,forest,bld,entries:ents,places,hasRiv,cx:0,cy:0,
+    draw:{blocks:null,bldCanvas:opt.buildings?bldCv:null,urban:D.urban,forest:D.forest,water:D.water,sea:D.sea,wline:D.wline,road:D.road},
+    nTiles:jobs.length,lat0,lon0};
+}
+</script>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const cv=$("map"),ctx=cv.getContext("2d"),tip=$("tip");
+const COL={night:"#0b1016",channel:"#10344f",channelHi:"#2a6a96",levee:"#b89562",flow:"#cfeaf5",slow:"#f5b041",stop:"#ff5a4d",flood:"#8fd0ff",label:"#9aabbd",water:"#6fb7d8"};
+const SIMX=120;                       // simulated seconds per real second at 1×
+let sim=null,W=0,H=0,dpr=1,cam={x:0,y:0,k:.07},speed=4,tool="inspect",hover=null,hist=[],region="up";
+let base=null,floodCv=null,floodCtx=null,floodImg=null,paths=null,N=129,CS=75,HALF=4800;
+
+// ---------- static map layers ----------
+const RAMP=[[-3,9,24,38],[0,15,30,33],[4,19,35,33],[12,24,40,34],[30,33,44,35],[70,46,47,36],[130,58,51,39],[230,74,62,48]];
+function tint(z){let k=1;while(k<RAMP.length-1&&RAMP[k][0]<z)k++;const A=RAMP[k-1],B=RAMP[k];let f=(z-A[0])/(B[0]-A[0]);f=f<0?0:f>1?1:f;
+  return[A[1]+(B[1]-A[1])*f,A[2]+(B[2]-A[2])*f,A[3]+(B[3]-A[3])*f]}
+function landRange(){const v=[];for(let c=0;c<N*N;c+=3)if(!sim.sea[c])v.push(sim.zs[c]);v.sort((a,b)=>a-b);
+  return v.length?[v[v.length*.02|0],v[v.length*.98|0]]:[0,1]}
+function buildBase(){
+  const zs=sim.zs,R=sim.real?2048:1024,EXT=HALF+CS/2,c=document.createElement("canvas");c.width=c.height=R;
+  const g=c.getContext("2d"),im=g.createImageData(R,R),d=im.data;
+  const zgs=(gx,gy)=>{gx=gx<0?0:gx>N-1.001?N-1.001:gx;gy=gy<0?0:gy>N-1.001?N-1.001:gy;const i=gx|0,j=gy|0,fx=gx-i,fy=gy-j,q=j*N+i;
+    return zs[q]*(1-fx)*(1-fy)+zs[q+1]*fx*(1-fy)+zs[q+N]*(1-fx)*fy+zs[q+N+1]*fx*fy};
+  const [lo,hi]=sim.real?landRange():[0,230],span=Math.max(5,hi-Math.max(0,lo)),zlo=sim.real?Math.max(0,lo):0;
+  const relief=sim.real?230/span:1,shade=.045*75/CS*Math.min(6,Math.max(1,60/span)),step=N/R;
+  for(let py=0;py<R;py++)for(let px=0;px<R;px++){
+    const gx=(px+.5)*step-.5,gy=(py+.5)*step-.5,z=zgs(gx,gy),o=(py*R+px)*4;
+    if(!sim.real&&z<-.2){d[o]=9;d[o+1]=24;d[o+2]=40;d[o+3]=255;continue}
+    const sh=1+Math.max(-.3,Math.min(.38,((zgs(gx+.5,gy)-zgs(gx-.5,gy))+(zgs(gx,gy+.5)-zgs(gx,gy-.5)))*shade));
+    const t=tint(z<0?z:(z-zlo)*relief);d[o]=t[0]*sh;d[o+1]=t[1]*sh;d[o+2]=t[2]*sh;d[o+3]=255}
+  g.putImageData(im,0,0);
+  const D=sim.W.draw,sc=R/(2*EXT);g.setTransform(sc,0,0,sc,R/2,R/2);
+  const polys=(list,fs)=>{g.fillStyle=fs;g.beginPath();for(const rs of list)for(const r of rs){if(!r.length)continue;g.moveTo(r[0][0],r[0][1]);for(let k=1;k<r.length;k++)g.lineTo(r[k][0],r[k][1])}g.fill("evenodd")};
+  const lines=(list,ss,wf)=>{for(const L of list){g.strokeStyle=ss;g.lineWidth=wf(L)/sc;g.beginPath();g.moveTo(L.pts[0][0],L.pts[0][1]);for(let k=1;k<L.pts.length;k++)g.lineTo(L.pts[k][0],L.pts[k][1]);g.stroke()}};
+  g.lineCap="round";g.lineJoin="round";
+  if(D.forest.length)polys(D.forest,"rgba(70,130,80,.16)");
+  if(D.urban.length)polys(D.urban,"rgba(205,218,235,.06)");
+  if(D.road.length)lines(D.road,"rgba(232,214,180,.20)",L=>L.cls>=4?1.6:L.cls===3?1.1:.7);
+  if(D.bldCanvas){g.setTransform(1,0,0,1,0,0);g.drawImage(D.bldCanvas,0,0);g.setTransform(sc,0,0,sc,R/2,R/2)}
+  if(D.blocks){g.fillStyle="rgba(205,218,235,.13)";g.beginPath();for(const b of D.blocks)g.rect(b[0],b[1],b[2],b[3]);g.fill()}
+  if(D.water.length)polys(D.water,"#10324d");
+  if(D.sea&&D.sea.length)polys(D.sea,"#09182a");   // no outline: ocean polygons are cut at tile edges
+  if(D.wline.length)lines(D.wline,"rgba(70,140,190,.45)",L=>L.cls===3?1.4:L.cls===2?1.1:.6);
+  base=c;
+  floodCv=document.createElement("canvas");floodCv.width=floodCv.height=N;floodCtx=floodCv.getContext("2d");floodImg=floodCtx.createImageData(N,N);
+  buildContours(lo,hi);
+}
+function buildContours(lo,hi){
+  const P={minor:new Path2D,major:new Path2D,coast:new Path2D,labels:[]},el=sim.zs,sea=sim.sea,X=i=>i*CS-HALF;
+  const span=hi-lo;let I=200;for(const v of [1,2,5,10,20,25,50,100,200])if(span/v<=26){I=v;break}
+  const MJ=I===25?100:I*5;P.I=I;P.MJ=MJ;
+  const seg=(p,L,i,j,a,b,c2,d2)=>{
+    const id=(a>L)|(b>L)<<1|(c2>L)<<2|(d2>L)<<3;if(!id||id===15)return;
+    const T=[X(i)+CS*(L-a)/(b-a),X(j)],Rr=[X(i+1),X(j)+CS*(L-b)/(c2-b)],B=[X(i)+CS*(L-d2)/(c2-d2),X(j+1)],Lf=[X(i),X(j)+CS*(L-a)/(d2-a)];
+    const ln=(u,v)=>{p.moveTo(u[0],u[1]);p.lineTo(v[0],v[1])};
+    switch(id){case 1:case 14:ln(Lf,T);break;case 2:case 13:ln(T,Rr);break;case 3:case 12:ln(Lf,Rr);break;case 4:case 11:ln(Rr,B);break;
+      case 6:case 9:ln(T,B);break;case 7:case 8:ln(Lf,B);break;case 5:ln(Lf,T);ln(Rr,B);break;case 10:ln(T,Rr);ln(Lf,B);break}};
+  for(let j=0;j<N-1;j++)for(let i=0;i<N-1;i++){
+    const q=j*N+i,a=el[q],b=el[q+1],c2=el[q+N+1],d2=el[q+N],mn=Math.min(a,b,c2,d2),mx=Math.max(a,b,c2,d2);
+    if(!sim.real&&mn<0&&mx>0)seg(P.coast,0,i,j,a,b,c2,d2);
+    if(sim.real){const sa=sea[q],sb=sea[q+1],sc2=sea[q+N+1],sd=sea[q+N];if((sa|sb|sc2|sd)&&!(sa&sb&sc2&sd))seg(P.coast,.5,i,j,sa,sb,sc2,sd)}
+    if(sea[q]||sea[q+1]||sea[q+N]||sea[q+N+1]||mn<0)continue;
+    for(let L=Math.ceil(mn/I)*I;L<mx;L+=I)if(L>mn)seg(L%MJ?P.minor:P.major,L+.01,i,j,a,b,c2,d2)}
+  for(const i of [N*.16|0,N*.84|0])for(let j=1;j<N-1;j++){const a=el[j*N+i],b=el[(j+1)*N+i];if(sea[j*N+i])continue;
+    for(let L=Math.ceil(Math.min(a,b)/MJ)*MJ;L<Math.max(a,b);L+=MJ)if(L>0)P.labels.push({x:X(i),y:X(j)+CS/2,t:L+" m"})}
+  const byName=new Map;for(const R of sim.reaches){if(!R.name)continue;const b=byName.get(R.name);if(!b||R.edges.length>b.edges.length)byName.set(R.name,R)}
+  P.named=[...byName.values()];
+  paths=P;
+}
+
+function useWorld(world){
+  sim=buildSim(world);hist=[];N=sim.N;CS=sim.CS;HALF=sim.HALF;
+  $("city").textContent=sim.name;$("seedline").textContent=sim.sub;
+  sim.rain=+$("rain").value;sim.region=region;sim.tide=$("bTide").getAttribute("aria-pressed")==="true";
+  $("bTide").disabled=!sim.hasSea;
+  $("dotnote").textContent="One dot is "+sim.VOL+" m³ of water.";
+  $("credit").innerHTML=sim.real?'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · Elevation: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen, SRTM and others)':"Invented terrain and city.";
+  sim.primeEntries();
+}
+async function warm(stepper){for(let i=0;i<600;i++){sim.step(12);if(i%20===0)sample();if(i%60===59&&stepper)await stepper(i/600)}sim.t=0;sim.clock=360;sim.primeEntries()}
+function afterLoad(){buildBase();fit();updateHud();
+  $("dotnote").textContent+=" Contours every "+paths.I+" m, heavier every "+paths.MJ+" m."}
+function fit(){const side=$("status").getBoundingClientRect();const wide=W>720;
+  const availW=wide?W-side.right-24:W,availH=wide?H-150:H-330;
+  cam.k=Math.min(availW,availH)/(HALF*2.08);cam.x=wide?-(side.right/2)/cam.k:0;cam.y=(wide?60:30)/cam.k}
+function resize(){dpr=Math.min(2,window.devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr}
+const sx=x=>(x-cam.x)*cam.k+W/2, sy=y=>(y-cam.y)*cam.k+H/2;
+const wx=x=>(x-W/2)/cam.k+cam.x, wy=y=>(y-H/2)/cam.k+cam.y;
+
+function draw(now){
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=COL.night;ctx.fillRect(0,0,W,H);
+  if(!sim||!base)return;
+  const k=cam.k,E=sim.edges,ext=HALF+CS/2;
+  ctx.setTransform(dpr*k,0,0,dpr*k,dpr*(W/2-cam.x*k),dpr*(H/2-cam.y*k));
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+  ctx.drawImage(base,-ext,-ext,2*ext,2*ext);
+  ctx.save();ctx.beginPath();ctx.rect(-ext,-ext,2*ext,2*ext);ctx.clip();
+  ctx.lineWidth=1/k;ctx.strokeStyle="rgba(196,170,120,.22)";ctx.stroke(paths.minor);
+  ctx.lineWidth=1.5/k;ctx.strokeStyle="rgba(214,186,130,.5)";ctx.stroke(paths.major);
+  ctx.lineWidth=1.2/k;ctx.strokeStyle="rgba(111,183,216,.55)";ctx.stroke(paths.coast);
+  ctx.restore();
+  // flood water lying on the land
+  {const d=floodImg.data,fd=sim.fd;for(let c=0;c<N*N;c++){const v=fd[c],o=c*4;d[o]=58;d[o+1]=140;d[o+2]=255;d[o+3]=v<.03?0:Math.min(170,40+v*150)}
+   floodCtx.putImageData(floodImg,0,0);ctx.drawImage(floodCv,-ext,-ext,2*ext,2*ext)}
+  // channels
+  ctx.lineCap="round";
+  for(const e of E)e.dw=Math.max(e.w,(1.7+e.w*.055)/k);
+  for(const e of E)if(e.levee){ctx.strokeStyle=COL.levee;ctx.lineWidth=e.dw+(2+e.levee*1.4)/k;ctx.beginPath();ctx.moveTo(e.ax,e.ay);ctx.lineTo(e.bx,e.by);ctx.stroke()}
+  for(const e of E){ctx.strokeStyle=hover&&e.stretch===hover?COL.channelHi:COL.channel;ctx.lineWidth=e.dw;ctx.beginPath();ctx.moveTo(e.ax,e.ay);ctx.lineTo(e.bx,e.by);ctx.stroke()}
+
+  // ---- screen space from here ----
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const sz=Math.max(1.7,Math.min(4,16*k*Math.sqrt(sim.VOL/100))),hz=sz/2,P=[new Path2D,new Path2D,new Path2D],F=new Path2D;
+  for(let p=0;p<sim.nf;p++){const X=sx(sim.fx[p]),Y=sy(sim.fy[p]);if(X<0||Y<0||X>W||Y>H)continue;F.rect(X-hz,Y-hz,sz,sz)}
+  ctx.fillStyle=COL.flood;ctx.fill(F);
+  for(const e of E){const n=e.pos.length;if(!n)continue;
+    const ax=sx(e.ax),ay=sy(e.ay),bx=sx(e.bx),by=sy(e.by);if(Math.max(ax,bx)<-20||Math.min(ax,bx)>W+20||Math.max(ay,by)<-20||Math.min(ay,by)>H+20)continue;
+    const path=P[e.ratio<.75?0:e.ratio<1?1:2],ux=e.ux*k,uy=e.uy*k,o=e.dw*.4*k;
+    for(let i=0;i<n;i++){const p=e.pos[i],l=e.lat[i]*o;path.rect(ax+ux*p+e.uy*l-hz,ay+uy*p-e.ux*l-hz,sz,sz)}}
+  ctx.fillStyle=COL.flow;ctx.fill(P[0]);ctx.fillStyle=COL.slow;ctx.fill(P[1]);ctx.fillStyle=COL.stop;ctx.fill(P[2]);
+  // floodgates
+  for(const e of E)if(e.gate){const X=sx(e.bx),Y=sy(e.by),r=Math.max(7,e.dw*k*.9);
+    ctx.strokeStyle="#0b1016";ctx.lineWidth=6;ctx.lineCap="butt";ctx.beginPath();ctx.moveTo(X-e.uy*r,Y+e.ux*r);ctx.lineTo(X+e.uy*r,Y-e.ux*r);ctx.stroke();
+    ctx.strokeStyle=COL.stop;ctx.lineWidth=3.5;ctx.stroke();ctx.lineCap="round"}
+  // rain
+  const mm=Math.max(sim.rainHill||0,sim.rainLow||0);
+  if(mm>0){const top=Math.max(0,sy(-HALF)),bot=Math.min(H,sy(HALF)),lf=Math.max(0,sx(-HALF)),rt=Math.min(W,sx(HALF));
+    if(bot-top>20&&rt-lf>20){const n=Math.min(320,30+mm*2.4)*((rt-lf)*(bot-top)/4e5)|0,t=speed?now/1000:0;
+      ctx.strokeStyle="rgba(170,205,235,"+Math.min(.6,.26+mm/220)+")";ctx.lineWidth=1;ctx.beginPath();
+      for(let i=0;i<n;i++){const hx=(i*.6180339)%1,hy=((i*.7548776)+t*(.9+hx*.5))%1,X=lf+hx*(rt-lf),Y=top+hy*(bot-top);ctx.moveTo(X,Y);ctx.lineTo(X-3,Y+10)}ctx.stroke()}}
+  // sheet edge
+  ctx.strokeStyle="rgba(139,154,172,.45)";ctx.lineWidth=1;ctx.strokeRect(sx(-ext),sy(-ext),2*ext*k,2*ext*k);
+  // labels
+  ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.font="500 11px Barlow,sans-serif";ctx.fillStyle="rgba(214,186,130,.75)";
+  for(const l of paths.labels)ctx.fillText(l.t,sx(l.x),sy(l.y));
+  ctx.font="600 12px 'Barlow Condensed',sans-serif";ctx.fillStyle=COL.label;
+  if(k>.045)for(const p of sim.places){if(sim.real&&p.v<4&&k<.09)continue;ctx.save();ctx.translate(sx(p.x),sy(p.y));ctx.letterSpacing="1px";
+    ctx.strokeStyle="rgba(11,16,22,.7)";ctx.lineWidth=3;ctx.strokeText(p.name.toUpperCase(),0,0);ctx.fillText(p.name.toUpperCase(),0,0);ctx.restore()}
+  ctx.font="italic 600 "+Math.min(15,Math.max(12,150*k))+"px 'Barlow Condensed',sans-serif";ctx.fillStyle=COL.water;
+  for(const R of paths.named){const n=R.edges.length;if(n<(k>.12?3:k>.06?7:12)&&!R.edges[0].main)continue;const e=R.edges[n>>1];
+    let a=Math.atan2(e.uy,e.ux);if(a>1.571||a<-1.571)a+=3.1416;
+    ctx.save();ctx.translate(sx((e.ax+e.bx)/2),sy((e.ay+e.by)/2));ctx.rotate(a);ctx.fillText(R.name,0,-e.dw*k/2-9);ctx.restore()}
+  ctx.font="600 12px 'Barlow Condensed',sans-serif";
+  if(sim.W.seaLabel){ctx.fillStyle="rgba(143,160,179,.8)";ctx.fillText("LAUT · SEA",sx(sim.W.seaLabel.x),sy(sim.W.seaLabel.y))}
+  // inflows from beyond the map
+  for(const en of sim.entries){const X=sx(en.x),Y=sy(en.y),r=7;
+    ctx.fillStyle=COL.water;ctx.beginPath();ctx.moveTo(X+en.nx*r*1.4,Y+en.ny*r*1.4);ctx.lineTo(X-en.ny*r-en.nx*r*.6,Y+en.nx*r-en.ny*r*.6);ctx.lineTo(X+en.ny*r-en.nx*r*.6,Y-en.nx*r-en.ny*r*.6);ctx.closePath();ctx.fill();
+    if(k>.05&&en.ext>=10){ctx.fillStyle="#cfe7f5";ctx.textAlign=en.nx>0?"left":en.nx<0?"right":"center";
+      ctx.fillText(Math.round(en.ext)+" km² upstream",X+en.nx*16,Y+en.ny*16+(en.nx?0:en.ny*2));ctx.textAlign="center"}}
+  if(sim.gauge){const g=sim.gauge,X=sx(g.bx),Y=sy(g.by),o=g.dw*k/2+9;ctx.fillStyle="#fff";ctx.beginPath();ctx.moveTo(X+g.uy*o,Y-g.ux*o-6);ctx.lineTo(X+g.uy*o+5,Y-g.ux*o+4);ctx.lineTo(X+g.uy*o-5,Y-g.ux*o+4);ctx.closePath();ctx.fill();
+   ctx.textAlign=g.uy>=0?"left":"right";ctx.fillText("Pos pantau (gauge)",X+g.uy*o+(g.uy>=0?9:-9),Y-g.ux*o)}
+  // scale bar
+  let m=10000;for(const v of [10000,5000,2000,1000,500,200,100])if(v*k<=150){m=v;break}
+  if(draw.m!==m||draw.k!==k){draw.m=m;draw.k=k;$("scale").firstChild.style.width=(m*k)+"px";$("scale").lastChild.textContent=m>=1000?m/1000+" km":m+" m"}
+}
+
+const fmt=v=>v>=1e6?(v/1e6).toFixed(1)+" M":v>=1e4?Math.round(v/1e3)+" k":Math.round(v).toLocaleString("en-US");
+function sample(){if(sim&&sim.gauge){hist.push(sim.gauge.q);if(hist.length>260)hist.shift()}}
+function updateHud(){
+  if(!sim)return;
+  const s=sim.stats(),c=sim.clock|0,m=c%1440;
+  $("clock").textContent=String(m/60|0).padStart(2,"0")+":"+String(m%60).padStart(2,"0");$("day").textContent="Day "+((c/1440|0)+1);
+  $("sQ").textContent=Math.round(s.out).toLocaleString("en-US");$("sStage").textContent=Math.round(s.stage*100)+"%";
+  const rh=sim.rainHill||0,rl=sim.rainLow||0;$("sRain").textContent=Math.round(Math.max(rh,rl));
+  $("sRainL").textContent=rh&&rl?"mm/h of rain everywhere":rh?"mm/h of rain upstream":rl?"mm/h of rain on the city":"mm/h, no rain";
+  $("sArea").textContent=Math.round(s.ha).toLocaleString("en-US");$("sBlocks").textContent=s.bld.toLocaleString("en-US");$("sVol").textContent=fmt(s.vol);
+  let lv=s.stage<.55?0:s.stage<.8?1:s.stage<1?2:3;if(s.urbHa>4)lv=3;else if(s.cells>6&&lv<2)lv=2;
+  $("pill").dataset.l=lv;$("pillt").textContent=["Siaga IV","Siaga III","Siaga II","Siaga I"][lv];
+  $("pills").textContent=["normal","watch the river","banks nearly full","flooding"][lv];
+  if(sim.gauge){const sp=$("spark"),g=sp.getContext("2d"),w=sp.width,hh=sp.height,bf=sim.qbf(sim.gauge),top=Math.max(bf*1.35,...hist)*1.05;g.clearRect(0,0,w,hh);
+    const X=i=>i/259*(w-6),Y=v=>hh-4-v/top*(hh-8);
+    g.strokeStyle="#5b6b7d";g.lineWidth=1.5;g.setLineDash([6,6]);g.beginPath();g.moveTo(0,Y(bf));g.lineTo(w,Y(bf));g.stroke();g.setLineDash([]);
+    if(hist.length>1){g.beginPath();hist.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.strokeStyle=COL.water;g.lineWidth=2.5;g.stroke();
+      g.lineTo(X(hist.length-1),hh);g.lineTo(0,hh);g.closePath();g.fillStyle="rgba(111,183,216,.15)";g.fill();
+      g.fillStyle="#fff";g.beginPath();g.arc(X(hist.length-1),Y(hist[hist.length-1]),4,0,6.3);g.fill()}
+    $("sparkMax").textContent="0–"+Math.round(top/10)*10+" m³/s";
+    $("sparkCap").textContent="Flow at the gauge"+(sim.gauge.reach.name?" on "+sim.gauge.reach.name:"")+". Dashed: bank-full"}
+}
+
+let lastT=0,hudT=0,sampT=0;
+function frame(t){
+  const real=Math.min(.05,(t-lastT)/1000||0);lastT=t;
+  if(sim&&base&&speed>0){let rem=real*speed*SIMX;while(rem>.01){const d=Math.min(12,rem);sim.step(d);rem-=d}
+    if(sim.t-sampT>300||sim.t<sampT){sampT=sim.t;sample()}}
+  draw(t);
+  if(t-hudT>350){hudT=t;updateHud();if(lastPtr&&!ptr.size)showTip(lastPtr.x,lastPtr.y)}
+  requestAnimationFrame(frame);
+}
+
+// ---------- picking ----------
+function nearestEdge(X,Y){if(!sim)return null;let best=null,bd=12/cam.k;const px=wx(X),py=wy(Y);
+  for(const e of sim.edges){let u=(px-e.ax)*e.ux+(py-e.ay)*e.uy;u=u<0?0:u>e.len?e.len:u;
+    const d=Math.hypot(px-e.ax-e.ux*u,py-e.ay-e.uy*u)-e.dw/2;if(d<bd){bd=d;best=e}}return best}
+function showTip(X,Y){
+  if(!sim||!base){tip.style.display="none";return}
+  let title,body;const en=sim.entries.find(q=>Math.hypot(sx(q.x)-X,sy(q.y)-Y)<14);
+  const e=en?null:nearestEdge(X,Y);hover=e?e.stretch:null;
+  if(en){title=(en.name||"River")+" enters the map";
+    body=`Draining about ${Math.round(en.ext)} km² beyond the map edge. Bringing ${Math.round(en.q)} m³/s now. Rain there takes several hours to arrive (store time about ${en.Tk.toFixed(1)} h).`}
+  else if(e){const st=e.stretch,m=st.edges[st.edges.length>>1];let q=0,r=0;for(const x of st.edges){q+=x.q;r=Math.max(r,x.ratio)}q/=st.edges.length;
+    title=e.reach.name||"Unnamed channel";
+    body="Channel "+Math.round(m.w)+" m wide, banks "+(m.D+m.levee).toFixed(1)+" m high · drains "+Math.round(m.Akm)+" km² · carrying "+Math.round(q)+" m³/s, room for about "+Math.round(sim.qbf(m))+" · water at "+Math.round(r*100)+"% of the bank"
+      +(m.narrow?" · squeezed by buildings":"")+(m.widened?" · widened "+m.widened+"×":"")+(m.levee?" · levee +"+m.levee+" m":"")+(st.edges[st.edges.length-1].gate?" · floodgate closed":"");
+  }else{const px=wx(X),py=wy(Y),ext=HALF+CS/2;if(Math.abs(px)>ext||Math.abs(py)>ext){tip.style.display="none";return}
+    const c=sim.cellAt(px,py);if(sim.sea[c]){title="Sea";body=sim.tide?"High tide is holding the river mouths back.":"Normal tide."}
+    else{const d=sim.fd[c],z=sim.zs[c];title=z<0?Math.abs(z).toFixed(1)+" m below sea level":Math.round(z)+" m above sea level";
+      const cover=sim.lake[c]?"Lake or pond":sim.urban[c]?"Built-up":sim.forest[c]?"Forest":"Open land";
+      body=cover+(sim.bld[c]?" · about "+sim.bld[c]+" buildings here":"")+" · "+(d>=.05?"flood water about "+d.toFixed(1)+" m deep.":"dry.")}}
+  tip.innerHTML="<b></b><span></span>";tip.firstChild.textContent=title;tip.lastChild.textContent=body;
+  tip.style.display="block";tip.style.left=Math.max(8,Math.min(W-270,X+14))+"px";tip.style.top=Math.max(8,Y-14-tip.offsetHeight)+"px";
+}
+const HINTS={inspect:"Drag to pan, scroll or pinch to zoom. Hover the river, an inflow arrow or the land to read it.",
+  widen:"Click a stretch of river to widen it by a third, up to three times. It holds more, and passes more downstream.",
+  levee:"Click a stretch to raise its banks by 1 m, up to 3 m. Water kept in here arrives somewhere else.",
+  gate:"Click a stretch to close a floodgate at its lower end. Click again to open it. Water piles up behind a closed gate."};
+function say(m){$("hint").textContent=m}
+function act(X,Y){
+  if(tool==="inspect")return showTip(X,Y);
+  const e=nearestEdge(X,Y);if(!e)return say("No river there. Click closer to a channel.");
+  const st=e.stretch,nm=e.reach.name||"this channel";
+  if(tool==="widen")say(sim.widen(st)?"Widened "+nm+" here to "+Math.round(st.edges[0].w)+" m.":"This stretch of "+nm+" cannot be widened further.");
+  else if(tool==="levee")say(sim.levee(st)?"Levee on "+nm+" raised to +"+st.edges[0].levee+" m.":"The levee here is already 3 m high.");
+  else say(sim.toggleGate(st)?"Floodgate on "+nm+" closed. Watch the water rise behind it.":"Floodgate on "+nm+" opened.");
+}
+
+// ---------- pointer: pan, pinch, click ----------
+const ptr=new Map();let moved=0,pinch=0,lastPtr=null;
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;
+  if(ptr.size===2){const [a,b]=[...ptr.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y)}});
+cv.addEventListener("pointermove",e=>{
+  const p=ptr.get(e.pointerId);
+  if(!p){if(e.pointerType==="mouse"){lastPtr={x:e.clientX,y:e.clientY};showTip(e.clientX,e.clientY)}return}
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(ptr.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(moved>5){cam.x-=dx/cam.k;cam.y-=dy/cam.k;cv.classList.add("drag");tip.style.display="none"}}
+  else if(ptr.size===2){const [a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch)zoom((a.x+b.x)/2,(a.y+b.y)/2,d/pinch);pinch=d;moved=99}});
+function up(e){if(ptr.has(e.pointerId)&&ptr.size===1&&moved<=5&&sim)act(e.clientX,e.clientY);ptr.delete(e.pointerId);pinch=0;cv.classList.remove("drag")}
+cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",e=>{ptr.delete(e.pointerId);pinch=0});
+cv.addEventListener("pointerleave",()=>{hover=null;lastPtr=null;tip.style.display="none"});
+function zoom(X,Y,f){const px=wx(X),py=wy(Y);cam.k=Math.max(.012,Math.min(3,cam.k*f));cam.x=px-(X-W/2)/cam.k;cam.y=py-(Y-H/2)/cam.k}
+cv.addEventListener("wheel",e=>{e.preventDefault();zoom(e.clientX,e.clientY,Math.exp(-e.deltaY*.0015))},{passive:false});
+
+// ---------- controls ----------
+function group(ids,on){ids.forEach(id=>$(id).setAttribute("aria-pressed",id===on))}
+[["tInspect","inspect"],["tWiden","widen"],["tLevee","levee"],["tGate","gate"]].forEach(([id,t])=>$(id).onclick=()=>{tool=t;group(["tInspect","tWiden","tLevee","tGate"],id);say(HINTS[t])});
+[["sp0",0],["sp1",1],["sp4",4],["sp16",16]].forEach(([id,v])=>$(id).onclick=()=>{speed=v;group(["sp0","sp1","sp4","sp16"],id)});
+const RSAY={none:"Rain stopped. The rivers fall back to their dry-season flow.",
+  up:"Rain on open land, forest and the catchments beyond the map edge. Water from beyond the edge arrives hours later, as banjir kiriman.",
+  city:"Rain on built-up land only. Paved ground sheds most of it straight into the channels.",all:"Rain over the whole catchment."};
+[["rNone","none"],["rUp","up"],["rCity","city"],["rAll","all"]].forEach(([id,r])=>$(id).onclick=()=>{region=r;if(sim)sim.region=r;group(["rNone","rUp","rCity","rAll"],id);say(RSAY[r])});
+$("rain").oninput=e=>{if(sim)sim.rain=+e.target.value;$("rainV").textContent=e.target.value+" mm/h"};
+$("bTide").onclick=()=>{const v=$("bTide").getAttribute("aria-pressed")!=="true";$("bTide").setAttribute("aria-pressed",v);if(sim)sim.tide=v;
+  say(v?"High tide: the sea stands higher at the river mouths and the lower river drains more slowly.":"Tide back to normal.")};
+$("bBurst").onclick=()=>{if(!sim)return;sim.burst=7200;say("Two hours of 90 mm/h on open land and the upstream catchments. Follow the flood wave down; water from beyond the edge comes later.")};
+$("bNew").onclick=()=>{speed&&$("sp0").click();$("start").hidden=false};
+addEventListener("keydown",e=>{if(!$("start").hidden)return;if(e.code==="Space"&&e.target.tagName!=="BUTTON"&&e.target.tagName!=="INPUT"){e.preventDefault();$(speed?"sp0":"sp4").click()}});
+addEventListener("resize",()=>{resize();if(sim)fit()});
+
+// ---------- start dialog ----------
+const PRESETS=[["Jakarta · Ciliwung","-6.1700, 106.8350"],["Bekasi","-6.2383, 106.9900"],["Bandung · Citarum","-6.9850, 107.6250"],["Semarang","-6.9700, 110.4200"],["Bogor","-6.5950, 106.8166"],["Oxford · Thames","51.7520, -1.2577"],["York · Ouse","53.9580, -1.0800"]];
+PRESETS.forEach(([n,q])=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>{$("q").value=q;$("q").dataset.name=n};$("chips").append(b)});
+$("q").addEventListener("input",()=>delete $("q").dataset.name);
+const prog=v=>$("prog").style.width=Math.round(v*100)+"%",st=m=>$("st").textContent=m;
+const tick=()=>new Promise(r=>setTimeout(r,0));
+async function startReal(){
+  $("bLoad").disabled=$("bDemo").disabled=true;prog(0);const t0=performance.now();
+  try{st("Finding the place…");
+    const world=await loadReal({q:$("q").value,name:$("q").dataset.name,size:+$("size").value,buildings:$("bld").value==="1"},st,prog);
+    st("Building the river network…");prog(.88);await tick();useWorld(world);
+    if(!sim.edges.length)throw new Error("no rivers were found in this area");
+    st("Filling the rivers…");await warm(async f=>{prog(.9+.1*f);await tick()});
+    afterLoad();$("start").hidden=true;st("");
+    say(`Loaded in ${((performance.now()-t0)/1000).toFixed(0)} s: ${sim.edges.length} pieces of channel, ${sim.entries.length} rivers entering from beyond the edge. `+RSAY[region]);
+    if(speed===0)$("sp4").click()}
+  catch(e){console.error(e);st("Could not load the area: "+(e.name==="AbortError"?"a server timed out":e.message)+". The invented city works offline.")}
+  finally{$("bLoad").disabled=$("bDemo").disabled=false}}
+async function startDemo(){$("bLoad").disabled=$("bDemo").disabled=true;st("Drawing an invented city…");prog(.3);await tick();
+  useWorld(inventWorld(1000+Math.random()*9000|0));await warm(async f=>{prog(.3+.7*f);await tick()});afterLoad();$("start").hidden=true;st("");prog(0);
+  $("bLoad").disabled=$("bDemo").disabled=false;say("Invented city. Same rules, made-up hills and rivers.")}
+$("bLoad").onclick=startReal;$("bDemo").onclick=startDemo;
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter")startReal()});
+
+resize();
+if(matchMedia("(prefers-reduced-motion: reduce)").matches)$("sp0").click();
+requestAnimationFrame(frame);
+window.__RIVER={get sim(){return sim},startReal,startDemo,useWorld,warm,afterLoad,inventWorld,decodeMVT};
+</script>
+</body>
+</html>
