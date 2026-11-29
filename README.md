@@ -2,6 +2,7 @@
 https://www.mrg.earth/
 
 # Vibe-coded & AI-slop collection
+https://felixsihombing.github.io/my_ai_slop_collection/
 A collection of vibe-coded apps that might be useful or slop.
 
 ## Playable Apps
